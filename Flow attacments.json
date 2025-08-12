@@ -1,0 +1,84 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "$authentication": { "defaultValue": {}, "type": "SecureObject" },
+    "$connections": { "defaultValue": {}, "type": "Object" }
+  },
+  "triggers": {
+    "Cuando_se_envía_una_respuesta_nueva": {
+      "type": "OpenApiConnectionWebhook",
+      "inputs": {
+        "parameters": {
+          "form_id": "SpohBjWo1USvrzkmNDv7iXlWnXuzCv5FifNGdwXiPw1UQTAxS0hPTTVHS0JHT0xWUEdPNUJJUThQNSQlQCN0PWcu"
+        },
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_microsoftforms",
+          "operationId": "CreateFormWebhook",
+          "connectionName": "shared_microsoftforms"
+        }
+      },
+      "splitOn": "@triggerOutputs()?['body/value']"
+    }
+  },
+  "actions": {
+    "Obtener_los_detalles_de_la_respuesta": {
+      "type": "OpenApiConnection",
+      "inputs": {
+        "parameters": {
+          "form_id": "SpohBjWo1USvrzkmNDv7iXlWnXuzCv5FifNGdwXiPw1UQTAxS0hPTTVHS0JHT0xWUEdPNUJJUThQNSQlQCN0PWcu",
+          "response_id": "@triggerOutputs()?['body/resourceData/responseId']"
+        },
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_microsoftforms",
+          "operationId": "GetFormResponseById",
+          "connectionName": "shared_microsoftforms"
+        }
+      }
+    },
+    "Procesar_adjuntos": {
+      "type": "Foreach",
+      "foreach": "@outputs('Obtener_los_detalles_de_la_respuesta')?['body/uploadFiles']",
+      "actions": {
+        "Obtener_contenido_del_archivo": {
+          "type": "Http",
+          "inputs": {
+            "method": "GET",
+            "uri": "@item()?['link']"
+          }
+        },
+        "Subir_archivo_a_SharePoint": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "parameters": {
+              "dataset": "https://syngenta.sharepoint.com/sites/SDLAS",
+              "folderPath": "/Shared Documents/Forms/Document",
+              "name": "@item()?['name']",
+              "body": "@outputs('Obtener_contenido_del_archivo')?['body']"
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "operationId": "CreateFile",
+              "connectionName": "shared_sharepointonline"
+            }
+          }
+        },
+        "Crear_elemento_en_lista": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "parameters": {
+              "dataset": "https://syngenta.sharepoint.com/sites/SDLAS",
+              "table": "74f5f2c8-b290-4df8-8752-6c7fee922287",
+              "item/Datos adjuntos": "@concat('https://syngenta.sharepoint.com/sites/SDLAS', outputs('Subir_archivo_a_SharePoint')?['body/Path'])"
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "operationId": "PostItem",
+              "connectionName": "shared_sharepointonline"
+            }
+          }
+        }
+      }
+    }
+  }
+}
